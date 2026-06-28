@@ -20,16 +20,46 @@ const MEAL_SECTIONS = [
 export default function DietLog() {
   const [profile, setProfile] = useState<Profile>('talha')
   const [logs, setLogs] = useState<DL[]>([])
-  const [subTab, setSubTab] = useState<'plan' | 'log'>('plan')
+  const [subTab, setSubTab] = useState<'plan' | 'log' | 'shopping'>('plan')
   const [loading, setLoading] = useState(false)
   const [saving, setSaving] = useState(false)
   const [selectedDate, setSelectedDate] = useState(format(new Date(), 'yyyy-MM-dd'))
   const [addingMeal, setAddingMeal] = useState<string | null>(null)
   const [newEntry, setNewEntry] = useState({ food_item: '', calories: '', notes: '' })
+  const [planItems, setPlanItems] = useState<any[]>([])
+  const [shoppingChecks, setShoppingChecks] = useState<Record<string, boolean>>({})
 
   useEffect(() => {
     fetchLogs()
   }, [profile, selectedDate])
+
+  useEffect(() => {
+    if (subTab === 'shopping') {
+      fetchPlanItems()
+      const saved = localStorage.getItem('glowboard_grocery_checks')
+      if (saved) setShoppingChecks(JSON.parse(saved))
+    }
+  }, [subTab])
+
+  async function fetchPlanItems() {
+    setLoading(true)
+    const { data } = await supabase
+      .from('diet_plan_items')
+      .select('*')
+    setPlanItems(data || [])
+    setLoading(false)
+  }
+
+  function toggleShoppingCheck(key: string) {
+    const updated = { ...shoppingChecks, [key]: !shoppingChecks[key] };
+    setShoppingChecks(updated);
+    localStorage.setItem('glowboard_grocery_checks', JSON.stringify(updated));
+  }
+
+  function resetShoppingChecks() {
+    setShoppingChecks({});
+    localStorage.removeItem('glowboard_grocery_checks');
+  }
 
   async function fetchLogs() {
     setLoading(true)
@@ -72,7 +102,7 @@ export default function DietLog() {
       <ProfileToggle profile={profile} setProfile={(p) => { setProfile(p); setSubTab('plan') }} />
 
       {/* Sub-tabs */}
-      <div className="flex gap-2 rounded-2xl p-1.5">
+      <div className="flex gap-2 rounded-2xl p-1.5 bg-[#efe8d5]/40 border border-[#c4a068]/20">
         <button
           onClick={() => setSubTab('plan')}
           className={`flex-1 py-2 rounded-xl text-sm font-bold transition-all ${subTab === 'plan' ? 'bg-[#8b5a2b] text-[#faf3e0] shadow-sm' : 'text-[#7a5c3e]'}`}
@@ -84,6 +114,12 @@ export default function DietLog() {
           className={`flex-1 py-2 rounded-xl text-sm font-bold transition-all ${subTab === 'log' ? 'bg-[#8b5a2b] text-[#faf3e0] shadow-sm' : 'text-[#7a5c3e]'}`}
         >
           ✍️ Log
+        </button>
+        <button
+          onClick={() => setSubTab('shopping')}
+          className={`flex-1 py-2 rounded-xl text-sm font-bold transition-all ${subTab === 'shopping' ? 'bg-[#8b5a2b] text-[#faf3e0] shadow-sm' : 'text-[#7a5c3e]'}`}
+        >
+          🛒 Shopping
         </button>
       </div>
 
@@ -192,6 +228,88 @@ export default function DietLog() {
         </div>
       )}
       </>}
+
+      {subTab === 'shopping' && (
+        <div className="space-y-4">
+          <div className="glow-card p-4 bg-[#fdf8ee] border border-amber-850/20 space-y-2">
+            <div className="flex justify-between items-center">
+              <div>
+                <span className="font-black text-sm text-[#8b5a2b] flex items-center gap-1">🛒 Combined Grocery Sync</span>
+                <p className="text-xs text-[#8b6543] mt-0.5">Aggregated list compiled from Talha & Meemo's active plans.</p>
+              </div>
+              <button
+                onClick={resetShoppingChecks}
+                className="text-xs font-bold px-2.5 py-1.5 rounded-lg border border-[#8b5a2b] text-[#8b5a2b] bg-white hover:bg-amber-900/5 transition-all"
+              >
+                Reset Checks
+              </button>
+            </div>
+          </div>
+
+          <div className="space-y-2">
+            {loading ? (
+              <div className="text-center text-[#5c3317] py-8 animate-pulse">Compiling list...</div>
+            ) : (() => {
+              const compiled: Record<string, { name: string; profiles: string[] }> = {};
+              planItems.forEach(item => {
+                if (!item.food_item) return;
+                const ingredients = item.food_item.split(/,|\band\b|\+/i);
+                ingredients.forEach((rawName: string) => {
+                  const name = rawName.trim().replace(/^\d+(\.\d+)?\s*(g|kg|ml|l|pcs|pc|slices|slice|cups|cup|tbsp|tsp)?\s*/i, '');
+                  if (!name || name.length < 2) return;
+                  const key = name.toLowerCase();
+                  if (compiled[key]) {
+                    if (!compiled[key].profiles.includes(item.profile)) {
+                      compiled[key].profiles.push(item.profile);
+                    }
+                  } else {
+                    compiled[key] = {
+                      name: name.charAt(0).toUpperCase() + name.slice(1),
+                      profiles: [item.profile]
+                    };
+                  }
+                });
+              });
+
+              const list = Object.entries(compiled);
+              if (list.length === 0) {
+                return (
+                  <div className="glow-card p-5 text-center text-[#7a5c3e] text-xs">
+                    No items found in any profile's plan. Add some meals to get started!
+                  </div>
+                );
+              }
+
+              return list.map(([key, item]) => {
+                const checked = !!shoppingChecks[key];
+                return (
+                  <div
+                    key={key}
+                    onClick={() => toggleShoppingCheck(key)}
+                    className="glow-card p-3 flex items-center justify-between cursor-pointer select-none hover:bg-amber-900/5 transition-all"
+                  >
+                    <div className="flex items-center gap-3">
+                      <div className={`w-4 h-4 rounded border flex items-center justify-center transition-all ${
+                        checked ? 'bg-[#5c7a3a] border-[#5c7a3a]' : 'border-[#c4a068]'
+                      }`}>
+                        {checked && <span className="text-white text-[10px] font-black">✓</span>}
+                      </div>
+                      <span className={`text-sm font-semibold transition-all ${
+                        checked ? 'line-through text-[#8b6543]/50' : 'text-[#3d2b1a]'
+                      }`}>
+                        {item.name}
+                      </span>
+                    </div>
+                    <span className="text-[10px] px-2 py-0.5 rounded-full bg-[#f5ead0] border border-[#c4a068]/30 font-bold text-[#8b6543]">
+                      {item.profiles.map(p => p === 'talha' ? 'Talha' : 'Meemo').join(' & ')}
+                    </span>
+                  </div>
+                );
+              });
+            })()}
+          </div>
+        </div>
+      )}
     </div>
   )
 }

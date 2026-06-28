@@ -88,6 +88,24 @@ export default function DietPlan({ profile }: { profile: Profile }) {
 
   return (
     <div className="space-y-3">
+      {/* Dynamic Couple Portion Split Helper Card */}
+      <div className="glow-card p-4 bg-[#fdf8ee] border border-amber-850/20 space-y-2">
+        <h3 className="font-black text-sm text-[#8b5a2b] flex items-center gap-1">🍽️ Shared Meal Portion Sync</h3>
+        <p className="text-xs text-[#8b6543] leading-relaxed">
+          When cooking shared meals (like lunch or dinner), prepare a single combined batch and distribute using your personal target sync ratio:
+        </p>
+        <div className="grid grid-cols-2 gap-3 pt-1">
+          <div className="p-2.5 rounded-xl bg-[#faf3e0] border border-[#c4a068]/30 text-center">
+            <span className="text-xs text-[#8b6543] block">💪 Talha (2500 kcal)</span>
+            <span className="text-lg font-black text-[#8b5a2b]">Serve 58%</span>
+          </div>
+          <div className="p-2.5 rounded-xl bg-[#f5ead0] border border-[#c4a068]/30 text-center">
+            <span className="text-xs text-[#8b6543] block">🌸 Meemo (1800 kcal)</span>
+            <span className="text-lg font-black text-[#6b4423]">Serve 42%</span>
+          </div>
+        </div>
+      </div>
+
       {MEAL_SECTIONS.map(({ key, emoji, color, bg }) => {
         const mealItems = items.filter(i => i.meal === key)
         return (

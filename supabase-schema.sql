@@ -2,7 +2,7 @@
 
 create table workout_logs (
   id uuid default gen_random_uuid() primary key,
-  profile text not null check (profile in ('aamir', 'meemo')),
+  profile text not null check (profile in ('talha', 'meemo')),
   date date not null,
   exercise text not null,
   sets integer,
@@ -14,7 +14,7 @@ create table workout_logs (
 
 create table diet_logs (
   id uuid default gen_random_uuid() primary key,
-  profile text not null check (profile in ('aamir', 'meemo')),
+  profile text not null check (profile in ('talha', 'meemo')),
   date date not null,
   meal text not null,
   food_item text not null,

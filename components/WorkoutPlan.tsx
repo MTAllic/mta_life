@@ -61,10 +61,22 @@ export default function WorkoutPlan({ profile }: { profile: Profile }) {
   const [quickLogging, setQuickLogging] = useState<string | null>(null)
   const [videoModal, setVideoModal] = useState<{ name: string; url: string } | null>(null)
   const [workoutModeActive, setWorkoutModeActive] = useState(false)
+  const [partnerSync, setPartnerSync] = useState(false)
+  const [todayLogs, setTodayLogs] = useState<{ profile: string; exercise: string }[]>([])
 
   useEffect(() => {
     fetchPlan()
+    fetchTodayLogs()
   }, [profile])
+
+  async function fetchTodayLogs() {
+    const today = format(new Date(), 'yyyy-MM-dd')
+    const { data } = await supabase
+      .from('workout_logs')
+      .select('profile, exercise')
+      .eq('date', today)
+    setTodayLogs(data || [])
+  }
 
   async function fetchPlan() {
     const { data } = await supabase
@@ -74,6 +86,27 @@ export default function WorkoutPlan({ profile }: { profile: Profile }) {
       .order('day_key')
       .order('sort_order')
     setExercises(data || [])
+  }
+
+  const PARTNER_EXERCISES = [
+    { name: "Partner Squat & High Five", reps: "15 reps", sets: "3 sets", instruction: "Face each other, squat down together, and high five at the top!" },
+    { name: "Mirror Lateral Shuffles", reps: "45 secs", sets: "3 sets", instruction: "One partner leads shuffling side-to-side, the other mimics their movements." },
+    { name: "Partner Assisted Plank Reach", reps: "12 reaches", sets: "3 sets", instruction: "Hold a plank facing each other. Reach out and high five opposite hands." },
+    { name: "Leg Throw-Downs (Core)", reps: "15 reps each", sets: "2 sets", instruction: "One partner lies down holding the other's ankles. Throw legs down gently." },
+    { name: "Partner Chest Opener Stretch", reps: "30 secs hold", sets: "2 sets", instruction: "Sit back-to-back, interlace arms, and take turns gently leaning forward." }
+  ]
+
+  async function logPartnerExercise(exName: string, profileId: Profile) {
+    setQuickLogging(`${exName}_${profileId}`)
+    await supabase.from('workout_logs').insert({
+      profile: profileId,
+      date: format(new Date(), 'yyyy-MM-dd'),
+      exercise: exName,
+      sets: 3,
+      reps: 15,
+    })
+    await fetchTodayLogs()
+    setQuickLogging(null)
   }
 
   function startEdit(ex: PlanExercise) {
@@ -152,6 +185,24 @@ export default function WorkoutPlan({ profile }: { profile: Profile }) {
 
   return (
     <div className="space-y-4">
+      {/* Workout Sync Toggle */}
+      <div className="glow-card p-4 flex justify-between items-center bg-[#fdf8ee] border border-amber-850/20">
+        <div>
+          <span className="font-black text-sm text-[#8b5a2b] flex items-center gap-1">💑 Workout Partner Sync</span>
+          <p className="text-xs text-[#8b6543] mt-0.5">Perform a shared workout together today</p>
+        </div>
+        <button
+          onClick={() => setPartnerSync(!partnerSync)}
+          className={`px-3 py-1.5 rounded-xl font-bold text-xs transition-all ${
+            partnerSync 
+              ? 'bg-[#8b5a2b] text-[#faf3e0] shadow-sm border border-[#6b3f1a]' 
+              : 'text-[#8b5a2b] border border-[#8b5a2b] hover:bg-[#8b5a2b]/10'
+          }`}
+        >
+          {partnerSync ? '✓ Synced' : 'Sync Up'}
+        </button>
+      </div>
+
       {/* Day selector */}
       <div className="grid grid-cols-6 gap-1.5">
         {DAYS.map((d) => (
@@ -185,107 +236,156 @@ export default function WorkoutPlan({ profile }: { profile: Profile }) {
       </div>
 
       {/* Sections */}
-      {SECTIONS.map(({ key, label, emoji, color, bg }) => {
-        const items = dayItems.filter(e => e.section === key).sort((a, b) => a.sort_order - b.sort_order)
-        return (
-          <div key={key} className="space-y-2">
-            {/* Section header */}
-            <div className={`flex items-center justify-between px-3 py-2 rounded-xl border ${bg}`}>
-              <span className={`font-black text-sm ${color}`}>{emoji} {label}</span>
-              <button
-                onClick={() => { setAddingSection(addingSection === key ? null : key); setNewEx({ exercise_name: '', sets_reps: '', notes: '' }) }}
-                className={`text-xs font-bold px-2 py-1 rounded-lg ${color} bg-white/70 border border-current`}
-              >
-                + Add
-              </button>
-            </div>
-
-            {/* Items */}
-            {items.length === 0 && (
-              <div className="text-xs text-[#7a5c3e] text-center py-2">Nothing here yet</div>
-            )}
-            {items.map((ex) => (
-              <div key={ex.id} className="glow-card p-3">
-                {editingId === ex.id ? (
-                  <div className="space-y-2">
-                    <input value={editForm.exercise_name} onChange={e => setEditForm({ ...editForm, exercise_name: e.target.value })} placeholder="Exercise name" className="text-sm font-bold" />
-                    <div className="grid grid-cols-2 gap-2">
-                      <input value={editForm.sets_reps} onChange={e => setEditForm({ ...editForm, sets_reps: e.target.value })} placeholder="Sets × Reps" className="text-sm" />
-                      <input value={editForm.notes} onChange={e => setEditForm({ ...editForm, notes: e.target.value })} placeholder="Notes" className="text-sm" />
-                    </div>
-                    <div className="flex gap-2">
-                      <button onClick={() => saveEdit(ex.id)} disabled={saving} className="glow-btn text-xs px-3 py-1.5 flex items-center gap-1"><Check size={12} /> Save</button>
-                      <button onClick={() => setEditingId(null)} className="glow-btn-outline text-xs px-3 py-1.5 flex items-center gap-1"><X size={12} /> Cancel</button>
-                    </div>
-                  </div>
-                ) : (
-                  <div className="flex justify-between items-start">
-                    <div className="flex-1 min-w-0">
-                      <div className="font-bold text-[#5c3317] text-sm">{ex.exercise_name}</div>
-                      <div className="flex gap-2 mt-1 flex-wrap">
-                        {ex.sets_reps && <span className="text-xs font-bold text-[#faf3e0] bg-[#8b5a2b] px-2 py-0.5 rounded-full">{ex.sets_reps}</span>}
-                        {ex.notes && <span className="text-xs text-[#8b6543] italic">{ex.notes}</span>}
-                      </div>
-                    </div>
-                    <div className="flex gap-1 ml-2 flex-shrink-0 items-center">
-                      {/* Up/Down reorder */}
-                      <div className="flex flex-col gap-0.5">
-                        <button
-                          onClick={() => moveExercise(ex, 'up')}
-                          disabled={items.indexOf(ex) === 0}
-                          className="text-[#8b6543] hover:text-[#5c3317] disabled:opacity-20 leading-none"
-                          style={{ fontSize: 10 }}
-                        >▲</button>
-                        <button
-                          onClick={() => moveExercise(ex, 'down')}
-                          disabled={items.indexOf(ex) === items.length - 1}
-                          className="text-[#8b6543] hover:text-[#5c3317] disabled:opacity-20 leading-none"
-                          style={{ fontSize: 10 }}
-                        >▼</button>
-                      </div>
-                      {EXERCISE_VIDEOS[ex.exercise_name] && (
-                        <button
-                          onClick={() => setVideoModal({ name: ex.exercise_name, url: EXERCISE_VIDEOS[ex.exercise_name] })}
-                          className="text-sm px-1.5 py-0.5 rounded-lg text-[#8b5a2b] hover:bg-[#e8d9bc] transition-all"
-                          title="Watch video"
-                        >
-                          🎬
-                        </button>
-                      )}
-                      <button
-                        onClick={() => quickLogExercise(ex)}
-                        disabled={quickLogging === ex.id}
-                        className="text-xs font-bold px-2 py-0.5 rounded-lg transition-all"
-                        style={{ backgroundColor: '#e8f0dc', color: '#5c7a3a', border: '1px solid #5c7a3a50' }}
-                        title="Quick log this exercise"
-                      >
-                        {quickLogging === ex.id ? '...' : '✓'}
-                      </button>
-                      <button onClick={() => startEdit(ex)} className="text-[#7a5c3e] hover:text-[#7a5c3e] p-1"><Pencil size={13} /></button>
-                      <button onClick={() => deleteEx(ex.id)} className="text-[#5c3317] hover:text-[#5c3317] p-1"><Trash2 size={13} /></button>
-                    </div>
-                  </div>
-                )}
-              </div>
-            ))}
-
-            {/* Add form for this section */}
-            {addingSection === key && (
-              <div className="glow-card p-3 space-y-2">
-                <input value={newEx.exercise_name} onChange={e => setNewEx({ ...newEx, exercise_name: e.target.value })} placeholder="Exercise name" className="text-sm font-bold" />
-                <div className="grid grid-cols-2 gap-2">
-                  <input value={newEx.sets_reps} onChange={e => setNewEx({ ...newEx, sets_reps: e.target.value })} placeholder="Sets × Reps" className="text-sm" />
-                  <input value={newEx.notes} onChange={e => setNewEx({ ...newEx, notes: e.target.value })} placeholder="Notes" className="text-sm" />
-                </div>
-                <div className="flex gap-2">
-                  <button onClick={() => addExercise(key)} disabled={saving} className="glow-btn text-xs px-3 py-1.5 flex items-center gap-1"><Plus size={12} /> Add</button>
-                  <button onClick={() => setAddingSection(null)} className="glow-btn-outline text-xs px-3 py-1.5 flex items-center gap-1"><X size={12} /> Cancel</button>
-                </div>
-              </div>
-            )}
+      {partnerSync ? (
+        <div className="space-y-3">
+          <div className="glow-card px-4 py-3 flex flex-col gap-1 font-bold text-sm text-[#8b5a2b] bg-[#faf3e0]/40">
+            <span>💑 Shared Couple Workout Routine</span>
+            <p className="text-xs text-[#8b6543] font-normal">Complete these exercises together. You can log them for each profile individually.</p>
           </div>
-        )
-      })}
+          
+          {PARTNER_EXERCISES.map((ex) => {
+            const loggedH = todayLogs.some(l => l.profile === 'talha' && l.exercise === ex.name);
+            const loggedW = todayLogs.some(l => l.profile === 'meemo' && l.exercise === ex.name);
+            const isLoggingH = quickLogging === `${ex.name}_talha`;
+            const isLoggingW = quickLogging === `${ex.name}_meemo`;
+            return (
+              <div key={ex.name} className="glow-card p-4 space-y-2">
+                <div>
+                  <h3 className="font-bold text-[#5c3317] text-sm">{ex.name}</h3>
+                  <span className="text-xs text-[#8b5a2b] font-bold">{ex.sets} &bull; {ex.reps}</span>
+                  <p className="text-xs text-[#8b6543] italic mt-1">{ex.instruction}</p>
+                </div>
+                <div className="flex gap-2 pt-2 border-t border-[#8b5a2b]/15 justify-end">
+                  <button
+                    onClick={() => logPartnerExercise(ex.name, 'talha')}
+                    disabled={isLoggingH}
+                    className={`text-xs font-bold px-3 py-1 rounded-xl transition-all ${
+                      loggedH 
+                        ? 'bg-[#e8f0dc] text-[#5c7a3a] border border-[#5c7a3a50]' 
+                        : 'bg-white border border-[#c4a068] text-[#8b5a2b]'
+                    }`}
+                  >
+                    {isLoggingH ? '...' : loggedH ? '✓ Talha Logged' : 'Log Talha'}
+                  </button>
+                  <button
+                    onClick={() => logPartnerExercise(ex.name, 'meemo')}
+                    disabled={isLoggingW}
+                    className={`text-xs font-bold px-3 py-1 rounded-xl transition-all ${
+                      loggedW 
+                        ? 'bg-[#e8f0dc] text-[#5c7a3a] border border-[#5c7a3a50]' 
+                        : 'bg-white border border-[#c4a068] text-[#8b5a2b]'
+                    }`}
+                  >
+                    {isLoggingW ? '...' : loggedW ? '✓ Meemo Logged' : 'Log Meemo'}
+                  </button>
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      ) : (
+        SECTIONS.map(({ key, label, emoji, color, bg }) => {
+          const items = dayItems.filter(e => e.section === key).sort((a, b) => a.sort_order - b.sort_order)
+          return (
+            <div key={key} className="space-y-2">
+              {/* Section header */}
+              <div className={`flex items-center justify-between px-3 py-2 rounded-xl border ${bg}`}>
+                <span className={`font-black text-sm ${color}`}>{emoji} {label}</span>
+                <button
+                  onClick={() => { setAddingSection(addingSection === key ? null : key); setNewEx({ exercise_name: '', sets_reps: '', notes: '' }) }}
+                  className={`text-xs font-bold px-2 py-1 rounded-lg ${color} bg-white/70 border border-current`}
+                >
+                  + Add
+                </button>
+              </div>
+
+              {/* Items */}
+              {items.length === 0 && (
+                <div className="text-xs text-[#7a5c3e] text-center py-2">Nothing here yet</div>
+              )}
+              {items.map((ex) => (
+                <div key={ex.id} className="glow-card p-3">
+                  {editingId === ex.id ? (
+                    <div className="space-y-2">
+                      <input value={editForm.exercise_name} onChange={e => setEditForm({ ...editForm, exercise_name: e.target.value })} placeholder="Exercise name" className="text-sm font-bold" />
+                      <div className="grid grid-cols-2 gap-2">
+                        <input value={editForm.sets_reps} onChange={e => setEditForm({ ...editForm, sets_reps: e.target.value })} placeholder="Sets × Reps" className="text-sm" />
+                        <input value={editForm.notes} onChange={e => setEditForm({ ...editForm, notes: e.target.value })} placeholder="Notes" className="text-sm" />
+                      </div>
+                      <div className="flex gap-2">
+                        <button onClick={() => saveEdit(ex.id)} disabled={saving} className="glow-btn text-xs px-3 py-1.5 flex items-center gap-1"><Check size={12} /> Save</button>
+                        <button onClick={() => setEditingId(null)} className="glow-btn-outline text-xs px-3 py-1.5 flex items-center gap-1"><X size={12} /> Cancel</button>
+                      </div>
+                    </div>
+                  ) : (
+                    <div className="flex justify-between items-start">
+                      <div className="flex-1 min-w-0">
+                        <div className="font-bold text-[#5c3317] text-sm">{ex.exercise_name}</div>
+                        <div className="flex gap-2 mt-1 flex-wrap">
+                          {ex.sets_reps && <span className="text-xs font-bold text-[#faf3e0] bg-[#8b5a2b] px-2 py-0.5 rounded-full">{ex.sets_reps}</span>}
+                          {ex.notes && <span className="text-xs text-[#8b6543] italic">{ex.notes}</span>}
+                        </div>
+                      </div>
+                      <div className="flex gap-1 ml-2 flex-shrink-0 items-center">
+                        {/* Up/Down reorder */}
+                        <div className="flex flex-col gap-0.5">
+                          <button
+                            onClick={() => moveExercise(ex, 'up')}
+                            disabled={items.indexOf(ex) === 0}
+                            className="text-[#8b6543] hover:text-[#5c3317] disabled:opacity-20 leading-none"
+                            style={{ fontSize: 10 }}
+                          >▲</button>
+                          <button
+                            onClick={() => moveExercise(ex, 'down')}
+                            disabled={items.indexOf(ex) === items.length - 1}
+                            className="text-[#8b6543] hover:text-[#5c3317] disabled:opacity-20 leading-none"
+                            style={{ fontSize: 10 }}
+                          >▼</button>
+                        </div>
+                        {EXERCISE_VIDEOS[ex.exercise_name] && (
+                          <button
+                            onClick={() => setVideoModal({ name: ex.exercise_name, url: EXERCISE_VIDEOS[ex.exercise_name] })}
+                            className="text-sm px-1.5 py-0.5 rounded-lg text-[#8b5a2b] hover:bg-[#e8d9bc] transition-all"
+                            title="Watch video"
+                          >
+                            🎬
+                          </button>
+                        )}
+                        <button
+                          onClick={() => quickLogExercise(ex)}
+                          disabled={quickLogging === ex.id}
+                          className="text-xs font-bold px-2 py-0.5 rounded-lg transition-all"
+                          style={{ backgroundColor: '#e8f0dc', color: '#5c7a3a', border: '1px solid #5c7a3a50' }}
+                          title="Quick log this exercise"
+                        >
+                          {quickLogging === ex.id ? '...' : '✓'}
+                        </button>
+                        <button onClick={() => startEdit(ex)} className="text-[#7a5c3e] hover:text-[#7a5c3e] p-1"><Pencil size={13} /></button>
+                        <button onClick={() => deleteEx(ex.id)} className="text-[#5c3317] hover:text-[#5c3317] p-1"><Trash2 size={13} /></button>
+                      </div>
+                    </div>
+                  )}
+                </div>
+              ))}
+
+              {/* Add form for this section */}
+              {addingSection === key && (
+                <div className="glow-card p-3 space-y-2">
+                  <input value={newEx.exercise_name} onChange={e => setNewEx({ ...newEx, exercise_name: e.target.value })} placeholder="Exercise name" className="text-sm font-bold" />
+                  <div className="grid grid-cols-2 gap-2">
+                    <input value={newEx.sets_reps} onChange={e => setNewEx({ ...newEx, sets_reps: e.target.value })} placeholder="Sets × Reps" className="text-sm" />
+                    <input value={newEx.notes} onChange={e => setNewEx({ ...newEx, notes: e.target.value })} placeholder="Notes" className="text-sm" />
+                  </div>
+                  <div className="flex gap-2">
+                    <button onClick={() => addExercise(key)} disabled={saving} className="glow-btn text-xs px-3 py-1.5 flex items-center gap-1"><Plus size={12} /> Add</button>
+                    <button onClick={() => setAddingSection(null)} className="glow-btn-outline text-xs px-3 py-1.5 flex items-center gap-1"><X size={12} /> Cancel</button>
+                  </div>
+                </div>
+              )}
+            </div>
+          )
+        })
+      )}
 
       {/* Video modal */}
       {videoModal && (
